@@ -1,0 +1,438 @@
+package com.lsp.gesturebar;
+
+import android.app.Activity;
+import android.graphics.Color;
+import android.os.Build;
+import android.util.Log;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+
+import java.lang.reflect.Method;
+
+import io.github.libxposed.api.XposedModule;
+import io.github.libxposed.api.XposedModuleInterface.PackageReadyParam;
+
+/**
+ * 小白条沉浸适配（通用版，libxposed API 102）
+ * 作用域里勾选哪个 App，就对哪个 App 生效。
+ *
+ * 模式（模块设置里选，默认全面沉浸）：
+ *   1 = 全面沉浸：导航栏透明 + 关垫色 + setDecorFitsSystemWindows(false)
+ *   2 = 全面沉浸+隐藏小白条：小白条平时不显示，上滑短暂出现
+ *   3 = 全面沉浸+抬高内容：内容区加导航栏高度底部边距，下方区域动态取底栏颜色填充
+ * （原「仅透明」模式已移除，存量值 0 按 1 处理）
+ */
+public class MainHook extends XposedModule {
+
+    private static final String TAG = "GestureBarImmersive";
+    private static final String SELF = "com.lsp.gesturebar";
+
+    private volatile int cachedMode = 1;
+    private volatile int manualColor = 0;
+    private volatile long cachedAt = 0;
+
+    private int mode() { return cachedMode; }
+
+    /** 向模块自己的 Provider 读模式；LSPosed 远程配置同步不上时这条路仍然通。 */
+    private int refreshMode(android.content.Context ctx) {
+        long now = System.currentTimeMillis();
+        if (now - cachedAt < 2000) return cachedMode;
+        cachedAt = now;
+        try {
+            android.os.Bundle b = ctx.getContentResolver().call(
+                    android.net.Uri.parse("content://com.lsp.gesturebar.mode"),
+                    "getMode", ctx.getPackageName(), null);
+            if (b != null) {
+                int m = b.getInt("mode", 1);
+                cachedMode = m >= 1 && m <= 3 ? m : 1;
+                manualColor = b.getInt("manualColor", 0);
+                return cachedMode;
+            }
+        } catch (Throwable ignored) {}
+        try {
+            int m = getRemotePreferences("config").getInt("mode", 1);
+            cachedMode = m >= 1 && m <= 3 ? m : 1;
+        } catch (Throwable ignored) {}
+        return cachedMode;
+    }
+
+    private void apply(Window w) {
+        if (w == null) return;
+        try {
+            w.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            w.clearFlags(WindowManager.LayoutParams.FLAG_TRANSLUCENT_NAVIGATION);
+            if (mode() != 3) w.setNavigationBarColor(Color.TRANSPARENT);
+            if (Build.VERSION.SDK_INT >= 29) {
+                w.setNavigationBarContrastEnforced(false);
+            }
+            if (Build.VERSION.SDK_INT >= 30) {
+                w.setDecorFitsSystemWindows(false);
+            }
+            View decor = w.getDecorView();
+            if (decor != null) {
+                decor.post(new Runnable() {
+                    @Override public void run() {
+                        try {
+                            if (mode() != 3) w.setNavigationBarColor(Color.TRANSPARENT);
+                            if (Build.VERSION.SDK_INT >= 29) {
+                                w.setNavigationBarContrastEnforced(false);
+                            }
+                            applyModeExtra(w);
+                        } catch (Throwable ignored) {}
+                    }
+                });
+            }
+        } catch (Throwable t) {
+            log(Log.WARN, TAG, "apply failed", t);
+        }
+    }
+
+    /** 抬高模式改 content 底部 padding 前的原值，切走模式时恢复。 */
+    private final java.util.Map<View, Integer> originalBottomPadding =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<View, Integer>());
+
+    /** 切离抬高模式时清掉色带和抬高 padding，否则换模式不强停会残留。 */
+    private void cleanupRaiseMode(Window w) {
+        stopColorLoop(w);
+        View decor = w.getDecorView();
+        if (decor == null) return;
+        if (decor instanceof android.widget.FrameLayout) {
+            View strip = ((android.widget.FrameLayout) decor)
+                    .findViewWithTag("gesturebar-strip");
+            if (strip != null) ((android.widget.FrameLayout) decor).removeView(strip);
+        }
+        View content = decor.findViewById(android.R.id.content);
+        if (content != null) {
+            Integer orig = originalBottomPadding.remove(content);
+            if (orig != null) {
+                content.setPadding(content.getPaddingLeft(), content.getPaddingTop(),
+                        content.getPaddingRight(), orig);
+            }
+        }
+    }
+
+    private void applyModeExtra(Window w) {
+        int m = mode();
+        View decor = w.getDecorView();
+        if (decor == null) return;
+        if (m != 3) cleanupRaiseMode(w);
+        if (m == 2 && Build.VERSION.SDK_INT >= 30) {
+            hideNavBar(w);
+            // 有些 App 会在我们隐藏后自己再把导航栏显示回来，延时重复藏几次
+            for (long delay : new long[]{250, 700, 1600}) {
+                decor.postDelayed(new Runnable() {
+                    @Override public void run() { if (mode() == 2) hideNavBar(w); }
+                }, delay);
+            }
+        } else if (m == 3 && Build.VERSION.SDK_INT >= 30) {
+            WindowInsets insets = decor.getRootWindowInsets();
+            int nav = insets != null
+                    ? insets.getInsets(WindowInsets.Type.navigationBars()).bottom : 0;
+            View content = decor.findViewById(android.R.id.content);
+            if (content != null && nav > 0) {
+                if (!originalBottomPadding.containsKey(content)) {
+                    originalBottomPadding.put(content, content.getPaddingBottom());
+                }
+                content.setPadding(content.getPaddingLeft(), content.getPaddingTop(),
+                        content.getPaddingRight(), nav);
+            }
+            startColorLoop(w, nav);
+        }
+    }
+
+    private volatile long lastReport = 0;
+
+    /** 适配真正执行后回模块报到，设置页据此显示连接/生效状态。 */
+    private void reportApplied(android.content.Context ctx) {
+        long now = System.currentTimeMillis();
+        if (now - lastReport < 30000) return;
+        lastReport = now;
+        try {
+            ctx.getContentResolver().call(
+                    android.net.Uri.parse("content://com.lsp.gesturebar.mode"),
+                    "report", ctx.getPackageName(), null);
+        } catch (Throwable ignored) {}
+    }
+
+    /** 动态取色：采样底栏下边缘颜色，填充抬高后下方那条导航区域。 */
+    private void fillNavStripWithSampledColor(Window w, int nav) {
+        try {
+            View decor = w.getDecorView();
+            if (decor == null || decor.getWidth() == 0 || decor.getHeight() == 0) return;
+            int color = appNavColor;
+            if (color == 0) {
+                int cur = w.getNavigationBarColor();
+                if (Color.alpha(cur) > 200) color = cur;
+            }
+            if (color == 0) color = sampleBottomBarColor(decor, nav);
+            if (color == 0) return;
+            // 只填导航栏区域，绝不改 decor/content 背景（会盖掉 App 主题色）
+            w.setNavigationBarColor(color);
+            // 系统不一定画导航栏底色，再在 decor 底部垫一条等高色带兜底
+            if (nav > 0 && decor instanceof android.widget.FrameLayout) {
+                android.widget.FrameLayout frame = (android.widget.FrameLayout) decor;
+                View strip = frame.findViewWithTag("gesturebar-strip");
+                if (strip == null) {
+                    strip = new View(decor.getContext());
+                    strip.setTag("gesturebar-strip");
+                    android.widget.FrameLayout.LayoutParams lp =
+                            new android.widget.FrameLayout.LayoutParams(
+                                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT, nav);
+                    lp.gravity = android.view.Gravity.BOTTOM;
+                    strip.setLayoutParams(lp);
+                    frame.addView(strip);
+                }
+                strip.setBackgroundColor(color);
+                strip.bringToFront();
+            }
+            log(Log.INFO, TAG, "fill mode=" + mode() + " appNav=#"
+                    + Integer.toHexString(appNavColor) + " color=#"
+                    + Integer.toHexString(color) + " nav=" + nav);
+            // 按颜色深浅切小白条图标深浅
+            double lum = (0.299 * Color.red(color) + 0.587 * Color.green(color)
+                    + 0.114 * Color.blue(color)) / 255.0;
+            if (Build.VERSION.SDK_INT >= 30) {
+                WindowInsetsController c = decor.getWindowInsetsController();
+                if (c != null) {
+                    c.setSystemBarsAppearance(
+                            lum > 0.6 ? WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS : 0,
+                            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+                }
+            }
+        } catch (Throwable t) {
+            log(Log.WARN, TAG, "dynamic color fill failed", t);
+        }
+    }
+
+    private int sampleBottomBarColor(View decor, int nav) {
+        int scale = 4;
+        int bw = Math.max(1, decor.getWidth() / scale);
+        // 只画底部一条区域（导航栏高度 + 上方 24dp），实时采样不拖慢 App
+        int region = nav + (int) (24 * decor.getResources().getDisplayMetrics().density);
+        int bh = Math.max(1, region / scale);
+        android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(
+                bw, bh, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(bmp);
+        canvas.scale(1f / scale, 1f / scale);
+        canvas.translate(0, -(decor.getHeight() - region));
+        decor.draw(canvas);
+        // 采样行：最接近小白条位置的上方，即内容下边缘
+        int y = bh - Math.max(1, nav / scale) - 2;
+        if (y < 0) y = bh - 2;
+        java.util.Map<Integer, Integer> counts = new java.util.HashMap<>();
+        for (int x = bw / 10; x < bw * 9 / 10; x += 2) {
+            int px = bmp.getPixel(x, y);
+            if (Color.alpha(px) < 200) continue;
+            int key = Color.rgb(Color.red(px) & 0xF8, Color.green(px) & 0xF8,
+                    Color.blue(px) & 0xF8);
+            Integer c = counts.get(key);
+            counts.put(key, c == null ? 1 : c + 1);
+        }
+        bmp.recycle();
+        int best = 0, bestCount = 0;
+        for (java.util.Map.Entry<Integer, Integer> e : counts.entrySet()) {
+            if (e.getValue() > bestCount) { bestCount = e.getValue(); best = e.getKey(); }
+        }
+        return best;
+    }
+
+    private volatile int appNavColor = 0;
+
+    /** 记录 App 自己设置的导航栏颜色，取色填充优先用它，比像素采样准。 */
+    private Object captureNavColor(io.github.libxposed.api.XposedInterface.Chain chain)
+            throws Throwable {
+        try {
+            int c = (Integer) chain.getArg(0);
+            if (Color.alpha(c) > 200) appNavColor = c;
+        } catch (Throwable ignored) {}
+        return chain.proceed();
+    }
+
+    private final java.util.Map<Window, Object[]> colorWatchers =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<Window, Object[]>());
+    private final android.os.Handler mainHandler =
+            new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** 事件触发取色：页面变更（布局/滚动）时采样一次，不做定时轮询，省电。 */
+    private void startColorLoop(final Window w, final int nav) {
+        stopColorLoop(w);
+        View decor = w.getDecorView();
+        if (decor == null) return;
+        final int[] lastColor = {0};
+        final Runnable sample = new Runnable() {
+            @Override public void run() {
+                if (mode() != 3) return;
+                try {
+                    View d = w.getDecorView();
+                    if (d != null && d.getWidth() > 0) {
+                        // 手动填色优先于动态取色
+                        int color = manualColor != 0 ? manualColor
+                                : sampleBottomBarColor(d, nav);
+                        if (color != 0 && color != lastColor[0]) {
+                            lastColor[0] = color;
+                            paintNavStrip(w, d, nav, color);
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+        };
+        // 防抖：连续变更只在停下 200ms 后采一次
+        final Runnable debounced = new Runnable() {
+            @Override public void run() { sample.run(); }
+        };
+        android.view.ViewTreeObserver.OnGlobalLayoutListener layoutListener =
+                new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+                    @Override public void onGlobalLayout() {
+                        mainHandler.removeCallbacks(debounced);
+                        mainHandler.postDelayed(debounced, 200);
+                    }
+                };
+        android.view.ViewTreeObserver.OnScrollChangedListener scrollListener =
+                new android.view.ViewTreeObserver.OnScrollChangedListener() {
+                    @Override public void onScrollChanged() {
+                        mainHandler.removeCallbacks(debounced);
+                        mainHandler.postDelayed(debounced, 200);
+                    }
+                };
+        decor.getViewTreeObserver().addOnGlobalLayoutListener(layoutListener);
+        decor.getViewTreeObserver().addOnScrollChangedListener(scrollListener);
+        colorWatchers.put(w, new Object[]{layoutListener, scrollListener, debounced, sample});
+        // 首次进入 + 底栏晚加载兜底各采一次
+        mainHandler.post(sample);
+        mainHandler.postDelayed(sample, 600);
+    }
+
+    private void stopColorLoop(Window w) {
+        Object[] watcher = colorWatchers.remove(w);
+        if (watcher == null) return;
+        mainHandler.removeCallbacks((Runnable) watcher[2]);
+        if (watcher.length > 3) mainHandler.removeCallbacks((Runnable) watcher[3]);
+        try {
+            View decor = w.getDecorView();
+            if (decor != null && decor.getViewTreeObserver().isAlive()) {
+                decor.getViewTreeObserver().removeOnGlobalLayoutListener(
+                        (android.view.ViewTreeObserver.OnGlobalLayoutListener) watcher[0]);
+                decor.getViewTreeObserver().removeOnScrollChangedListener(
+                        (android.view.ViewTreeObserver.OnScrollChangedListener) watcher[1]);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void paintNavStrip(Window w, View decor, int nav, int color) {
+        w.setNavigationBarColor(color);
+        if (nav > 0 && decor instanceof android.widget.FrameLayout) {
+            android.widget.FrameLayout frame = (android.widget.FrameLayout) decor;
+            View strip = frame.findViewWithTag("gesturebar-strip");
+            if (strip == null) {
+                strip = new View(decor.getContext());
+                strip.setTag("gesturebar-strip");
+                android.widget.FrameLayout.LayoutParams lp =
+                        new android.widget.FrameLayout.LayoutParams(
+                                android.widget.FrameLayout.LayoutParams.MATCH_PARENT, nav);
+                lp.gravity = android.view.Gravity.BOTTOM;
+                strip.setLayoutParams(lp);
+                frame.addView(strip);
+            }
+            strip.setBackgroundColor(color);
+            strip.bringToFront();
+        }
+        double lum = (0.299 * Color.red(color) + 0.587 * Color.green(color)
+                + 0.114 * Color.blue(color)) / 255.0;
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = decor.getWindowInsetsController();
+            if (c != null) {
+                c.setSystemBarsAppearance(
+                        lum > 0.6 ? WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS : 0,
+                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS);
+            }
+        }
+    }
+
+    private void hideNavBar(Window w) {
+        try {
+            View decor = w.getDecorView();
+            if (decor == null) return;
+            WindowInsetsController c = decor.getWindowInsetsController();
+            if (c != null) {
+                c.setSystemBarsBehavior(
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                c.hide(WindowInsets.Type.navigationBars());
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    @Override
+    public void onPackageReady(PackageReadyParam param) {
+        String pkg = param.getPackageName();
+        if (SELF.equals(pkg) || "android".equals(pkg)
+                || "com.android.systemui".equals(pkg)) return;
+        if (!param.isFirstPackage()) return;
+
+        int installed = 0;
+        try {
+            Method onResume = Activity.class.getDeclaredMethod("onResume");
+            hook(onResume).intercept(chain -> {
+                Object r = chain.proceed();
+                Activity a = (Activity) chain.getThisObject();
+                refreshMode(a);
+                apply(a.getWindow());
+                reportApplied(a);
+                return r;
+            });
+            installed++;
+
+            Method onPause = Activity.class.getDeclaredMethod("onPause");
+            hook(onPause).intercept(chain -> {
+                stopColorLoop(((Activity) chain.getThisObject()).getWindow());
+                return chain.proceed();
+            });
+            installed++;
+
+            Method onFocus = Activity.class.getDeclaredMethod(
+                    "onWindowFocusChanged", boolean.class);
+            hook(onFocus).intercept(chain -> {
+                Object r = chain.proceed();
+                if (Boolean.TRUE.equals(chain.getArg(0))) {
+                    Activity a = (Activity) chain.getThisObject();
+                refreshMode(a);
+                apply(a.getWindow());
+                reportApplied(a);
+                }
+                return r;
+            });
+            installed++;
+        } catch (Throwable t) {
+            log(Log.WARN, TAG, "hook Activity failed", t);
+        }
+
+        try {
+            Class<?> phoneWindow = Class.forName(
+                    "com.android.internal.policy.PhoneWindow", false, param.getClassLoader());
+            hook(phoneWindow.getDeclaredMethod("setNavigationBarColor", int.class))
+                    .intercept(chain -> mode() == 3
+                            ? captureNavColor(chain)
+                            : chain.proceed(new Object[]{Color.TRANSPARENT}));
+            installed++;
+            if (Build.VERSION.SDK_INT >= 29) {
+                hook(phoneWindow.getDeclaredMethod(
+                        "setNavigationBarContrastEnforced", boolean.class))
+                        .intercept(chain -> chain.proceed(new Object[]{false}));
+                installed++;
+            }
+            if (Build.VERSION.SDK_INT >= 30) {
+                hook(phoneWindow.getDeclaredMethod(
+                        "setDecorFitsSystemWindows", boolean.class))
+                        .intercept(chain -> chain.proceed(new Object[]{false}));
+                installed++;
+            }
+        } catch (Throwable t) {
+            log(Log.WARN, TAG, "hook PhoneWindow failed", t);
+        }
+
+        log(Log.INFO, TAG, pkg + " hooks=" + installed + " mode=" + mode()
+                + " api=" + getApiVersion());
+    }
+}
