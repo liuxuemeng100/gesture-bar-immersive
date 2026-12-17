@@ -675,7 +675,7 @@ public class SettingsActivity extends Activity {
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("小白条沉浸适配 v2.4.022", 22, TEXT, true);
+        TextView title = text("小白条沉浸适配 v2.4.023", 22, TEXT, true);
         title.setLayoutParams(new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         titleRow.addView(title);
@@ -727,7 +727,7 @@ public class SettingsActivity extends Activity {
         // 说明卡（蓝色底，仿参考图总闸卡）
         LinearLayout tip = card(BLUE_BG);
         tip.addView(text("使用说明", 18, TEXT, true));
-        TextView tipDesc = text("在 LSPosed 里启用本模块，作用域勾选要适配的 App（如哔哩哔哩），强停重开那个 App 生效。改完模式同样需要强停重开目标 App。",
+        TextView tipDesc = text("在 LSPosed 里启用本模块，作用域勾选要适配的 App（如哔哩哔哩），强停重开那个 App 生效。改完模式同样需要强停重开目标 App。请给本 App 开启自启动。",
                 14, SUB, false);
         tipDesc.setPadding(0, dp(4), 0, 0);
         tip.addView(tipDesc);
