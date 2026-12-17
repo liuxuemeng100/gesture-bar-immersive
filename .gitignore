@@ -1,0 +1,18 @@
+# 构建产物
+build/
+*.apk
+*.idsig
+
+# 二进制依赖（见 README「构建」，自行补齐，不入库）
+libxposed/
+app/src/main/res/mipmap-*/ic_launcher.png
+icon/
+
+# 签名与本地配置
+*.keystore
+*.jks
+local.properties
+
+# 同步元数据
+*.muse-github-snapshot-sync.json
+*.muse-github-snapshot-sync.json.tmp-*
