@@ -2,7 +2,7 @@
 
 通用版 LSPosed 模块：作用域里勾选哪个 App，就对哪个 App 做小白条（手势导航条）沉浸适配。不适配的 App 单独反馈、单独修。
 
-当前版本：**v2.4.016**（libxposed API 102）
+当前版本：**v2.4.022**（libxposed API 102）
 
 ## 功能
 
@@ -41,3 +41,4 @@
 
 - 包名 `com.lsp.gesturebar`，日志 tag `GestureBarImmersive`
 - 只填导航栏那一条区域，不改 App 背景/主题色
+- 建议给模块 App 开启自启动：划掉任务卡后模式不再跳回默认（小米/澎湃实测）

@@ -40,21 +40,27 @@ public class MainHook extends XposedModule {
     private int refreshMode(android.content.Context ctx) {
         long now = System.currentTimeMillis();
         if (now - cachedAt < 2000) return cachedMode;
-        cachedAt = now;
         try {
             android.os.Bundle b = ctx.getContentResolver().call(
                     android.net.Uri.parse("content://com.lsp.gesturebar.mode"),
                     "getMode", ctx.getPackageName(), null);
             if (b != null) {
+                cachedAt = now;
                 int m = b.getInt("mode", 1);
                 cachedMode = m >= 1 && m <= 3 ? m : 1;
                 manualColor = b.getInt("manualColor", 0);
                 return cachedMode;
             }
         } catch (Throwable ignored) {}
+        // 模块 App 被划掉后 Provider 可能读不到：绝不因此回退默认模式，
+        // 远程配置里真有存过才用它，否则保持上次读到的模式/手动色
         try {
-            int m = getRemotePreferences("config").getInt("mode", 1);
-            cachedMode = m >= 1 && m <= 3 ? m : 1;
+            android.content.SharedPreferences remote = getRemotePreferences("config");
+            if (remote.contains("mode")) {
+                cachedAt = now;
+                int m = remote.getInt("mode", cachedMode);
+                if (m >= 1 && m <= 3) cachedMode = m;
+            }
         } catch (Throwable ignored) {}
         return cachedMode;
     }
@@ -219,17 +225,23 @@ public class MainHook extends XposedModule {
         canvas.scale(1f / scale, 1f / scale);
         canvas.translate(0, -(decor.getHeight() - region));
         decor.draw(canvas);
-        // 采样行：最接近小白条位置的上方，即内容下边缘
-        int y = bh - Math.max(1, nav / scale) - 2;
-        if (y < 0) y = bh - 2;
+        // 采样带：紧贴小白条上方约 10dp 取主色——底栏下边缘/内容底色，
+        // 带太高会把图标文字和主题图上部算进来，颜色发脏
+        int yBottom = bh - Math.max(1, nav / scale) - 2;
+        if (yBottom < 0) yBottom = bh - 2;
+        int band = Math.max(2, (int) (10 * decor.getResources()
+                .getDisplayMetrics().density) / scale);
+        int yTop = Math.max(0, yBottom - band);
         java.util.Map<Integer, Integer> counts = new java.util.HashMap<>();
-        for (int x = bw / 10; x < bw * 9 / 10; x += 2) {
-            int px = bmp.getPixel(x, y);
-            if (Color.alpha(px) < 200) continue;
-            int key = Color.rgb(Color.red(px) & 0xF8, Color.green(px) & 0xF8,
-                    Color.blue(px) & 0xF8);
-            Integer c = counts.get(key);
-            counts.put(key, c == null ? 1 : c + 1);
+        for (int y = yTop; y <= yBottom; y += 2) {
+            for (int x = bw / 10; x < bw * 9 / 10; x += 2) {
+                int px = bmp.getPixel(x, y);
+                if (Color.alpha(px) < 200) continue;
+                int key = Color.rgb(Color.red(px) & 0xF8, Color.green(px) & 0xF8,
+                        Color.blue(px) & 0xF8);
+                Integer c = counts.get(key);
+                counts.put(key, c == null ? 1 : c + 1);
+            }
         }
         bmp.recycle();
         int best = 0, bestCount = 0;
@@ -240,15 +252,14 @@ public class MainHook extends XposedModule {
     }
 
     private volatile int appNavColor = 0;
+    private volatile int lastPaintedColor = 0;
 
     /** 记录 App 自己设置的导航栏颜色，取色填充优先用它，比像素采样准。 */
-    private Object captureNavColor(io.github.libxposed.api.XposedInterface.Chain chain)
-            throws Throwable {
+    private void captureNavColor(io.github.libxposed.api.XposedInterface.Chain chain) {
         try {
             int c = (Integer) chain.getArg(0);
             if (Color.alpha(c) > 200) appNavColor = c;
         } catch (Throwable ignored) {}
-        return chain.proceed();
     }
 
     private final java.util.Map<Window, Object[]> colorWatchers =
@@ -262,16 +273,20 @@ public class MainHook extends XposedModule {
         View decor = w.getDecorView();
         if (decor == null) return;
         final int[] lastColor = {0};
+        final long[] lastSampleAt = {0};
         final Runnable sample = new Runnable() {
             @Override public void run() {
                 if (mode() != 3) return;
                 try {
                     View d = w.getDecorView();
                     if (d != null && d.getWidth() > 0) {
+                        refreshMode(d.getContext());
                         // 手动填色优先于动态取色
                         int color = manualColor != 0 ? manualColor
                                 : sampleBottomBarColor(d, nav);
-                        if (color != 0 && color != lastColor[0]) {
+                        if (color != 0) {
+                            // 每次都重画并置顶：切页时 App 新加的白色内容层
+                            // 可能盖住色带，颜色没变也要把色带带回最上层
                             lastColor[0] = color;
                             paintNavStrip(w, d, nav, color);
                         }
@@ -281,20 +296,31 @@ public class MainHook extends XposedModule {
         };
         // 防抖：连续变更只在停下 200ms 后采一次
         final Runnable debounced = new Runnable() {
-            @Override public void run() { sample.run(); }
+            @Override public void run() {
+                sample.run();
+                // 切页过渡中快速补采两次，动画一结束颜色就跟上，不拖泥带水
+                mainHandler.removeCallbacks(sample);
+                mainHandler.postDelayed(sample, 250);
+                mainHandler.postDelayed(sample, 600);
+            }
         };
         android.view.ViewTreeObserver.OnGlobalLayoutListener layoutListener =
                 new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
                     @Override public void onGlobalLayout() {
+                        long now = System.currentTimeMillis();
+                        if (now - lastSampleAt[0] >= 50) {
+                            lastSampleAt[0] = now;
+                            sample.run();
+                        }
                         mainHandler.removeCallbacks(debounced);
-                        mainHandler.postDelayed(debounced, 200);
+                        mainHandler.postDelayed(debounced, 80);
                     }
                 };
         android.view.ViewTreeObserver.OnScrollChangedListener scrollListener =
                 new android.view.ViewTreeObserver.OnScrollChangedListener() {
                     @Override public void onScrollChanged() {
                         mainHandler.removeCallbacks(debounced);
-                        mainHandler.postDelayed(debounced, 200);
+                        mainHandler.postDelayed(debounced, 80);
                     }
                 };
         decor.getViewTreeObserver().addOnGlobalLayoutListener(layoutListener);
@@ -322,6 +348,7 @@ public class MainHook extends XposedModule {
     }
 
     private void paintNavStrip(Window w, View decor, int nav, int color) {
+        lastPaintedColor = color;
         w.setNavigationBarColor(color);
         if (nav > 0 && decor instanceof android.widget.FrameLayout) {
             android.widget.FrameLayout frame = (android.widget.FrameLayout) decor;
@@ -412,9 +439,20 @@ public class MainHook extends XposedModule {
             Class<?> phoneWindow = Class.forName(
                     "com.android.internal.policy.PhoneWindow", false, param.getClassLoader());
             hook(phoneWindow.getDeclaredMethod("setNavigationBarColor", int.class))
-                    .intercept(chain -> mode() == 3
-                            ? captureNavColor(chain)
-                            : chain.proceed(new Object[]{Color.TRANSPARENT}));
+                    .intercept(chain -> {
+                        if (mode() != 3)
+                            return chain.proceed(new Object[]{Color.TRANSPARENT});
+                        // 手动填色是锁定色：App 切页自己改导航栏颜色一律改回手动色，
+                        // 从始至终只显示设置的颜色，不随页面变化
+                        if (manualColor != 0)
+                            return chain.proceed(new Object[]{manualColor});
+                        // 动态取色时也顶住：App 切页先把导航栏改白是闪白的来源，
+                        // 先保持上次填充色，等采样到新页颜色再由模块更新
+                        captureNavColor(chain);
+                        return chain.proceed(new Object[]{
+                                lastPaintedColor != 0 ? lastPaintedColor
+                                        : (Integer) chain.getArg(0)});
+                    });
             installed++;
             if (Build.VERSION.SDK_INT >= 29) {
                 hook(phoneWindow.getDeclaredMethod(
