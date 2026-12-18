@@ -157,11 +157,7 @@ public class MainHook extends XposedModule {
             if (v instanceof android.view.ViewGroup) {
                 android.view.ViewGroup g = (android.view.ViewGroup) v;
                 g.setClipChildren(false);
-                String cn = v.getClass().getName();
-                if (cn.contains("RecyclerView") || cn.contains("ScrollView")
-                        || cn.contains("ListView") || cn.contains("WebView")) {
-                    g.setClipToPadding(false);
-                }
+                g.setClipToPadding(false);
                 for (int i = 0; i < g.getChildCount(); i++) {
                     allowDrawIntoBottomPadding(g.getChildAt(i));
                 }
@@ -301,6 +297,7 @@ public class MainHook extends XposedModule {
                     View d = w.getDecorView();
                     if (d != null && d.getWidth() > 0) {
                         refreshMode(d.getContext());
+                        allowDrawIntoBottomPadding(d);
                         // 手动填色优先于动态取色
                         int color = manualColor != 0 ? manualColor
                                 : sampleBottomBarColor(d, nav);
