@@ -417,6 +417,10 @@ public class MainHook extends XposedModule {
         if (mode() == 3) {
             // 填充区完全透明：去掉色带，导航栏透明，内容与小白条浑然一体
             w.setNavigationBarColor(Color.TRANSPARENT);
+            // 关掉系统给透明导航栏加的黑色对比衬底
+            if (Build.VERSION.SDK_INT >= 29) {
+                w.setNavigationBarContrastEnforced(false);
+            }
             if (decor instanceof android.widget.FrameLayout) {
                 View strip = ((android.widget.FrameLayout) decor)
                         .findViewWithTag("gesturebar-strip");
