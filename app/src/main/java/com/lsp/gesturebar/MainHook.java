@@ -348,8 +348,11 @@ public class MainHook extends XposedModule {
     }
 
     private void paintNavStrip(Window w, View decor, int nav, int color) {
-        lastPaintedColor = color;
-        w.setNavigationBarColor(color);
+        // 半透明填充：取色带透明度，内容隐约透出，不再是一块实色
+        int translucent = Color.argb(170, Color.red(color),
+                Color.green(color), Color.blue(color));
+        lastPaintedColor = translucent;
+        w.setNavigationBarColor(translucent);
         if (nav > 0 && decor instanceof android.widget.FrameLayout) {
             android.widget.FrameLayout frame = (android.widget.FrameLayout) decor;
             View strip = frame.findViewWithTag("gesturebar-strip");
@@ -363,7 +366,7 @@ public class MainHook extends XposedModule {
                 strip.setLayoutParams(lp);
                 frame.addView(strip);
             }
-            strip.setBackgroundColor(color);
+            strip.setBackgroundColor(translucent);
             strip.bringToFront();
         }
         double lum = (0.299 * Color.red(color) + 0.587 * Color.green(color)
@@ -445,7 +448,9 @@ public class MainHook extends XposedModule {
                         // 手动填色是锁定色：App 切页自己改导航栏颜色一律改回手动色，
                         // 从始至终只显示设置的颜色，不随页面变化
                         if (manualColor != 0)
-                            return chain.proceed(new Object[]{manualColor});
+                            return chain.proceed(new Object[]{Color.argb(170,
+                                Color.red(manualColor), Color.green(manualColor),
+                                Color.blue(manualColor))});
                         // 动态取色时也顶住：App 切页先把导航栏改白是闪白的来源，
                         // 先保持上次填充色，等采样到新页颜色再由模块更新
                         captureNavColor(chain);
