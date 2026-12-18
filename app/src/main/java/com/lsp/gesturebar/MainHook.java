@@ -421,10 +421,35 @@ public class MainHook extends XposedModule {
             if (Build.VERSION.SDK_INT >= 29) {
                 w.setNavigationBarContrastEnforced(false);
             }
-            if (decor instanceof android.widget.FrameLayout) {
-                View strip = ((android.widget.FrameLayout) decor)
-                        .findViewWithTag("gesturebar-strip");
-                if (strip != null) strip.setVisibility(View.GONE);
+            if (decor instanceof android.widget.FrameLayout && nav > 0) {
+                // 底部渐隐：取色渐变罩，文字滚到底部淡出，不硬压小白条
+                android.widget.FrameLayout frame = (android.widget.FrameLayout) decor;
+                View strip = frame.findViewWithTag("gesturebar-strip");
+                if (strip == null) {
+                    strip = new View(decor.getContext());
+                    strip.setTag("gesturebar-strip");
+                    frame.addView(strip);
+                }
+                android.widget.FrameLayout.LayoutParams lp =
+                        new android.widget.FrameLayout.LayoutParams(
+                                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                                nav * 3 / 2);
+                lp.gravity = android.view.Gravity.BOTTOM;
+                strip.setLayoutParams(lp);
+                strip.setVisibility(View.VISIBLE);
+                strip.setClickable(false);
+                strip.setFocusable(false);
+                android.graphics.drawable.GradientDrawable fade =
+                        new android.graphics.drawable.GradientDrawable(
+                                android.graphics.drawable.GradientDrawable
+                                        .Orientation.TOP_BOTTOM,
+                                new int[]{Color.TRANSPARENT,
+                                        Color.argb(140, Color.red(color),
+                                                Color.green(color), Color.blue(color)),
+                                        Color.argb(235, Color.red(color),
+                                                Color.green(color), Color.blue(color))});
+                strip.setBackground(fade);
+                strip.bringToFront();
             }
             // 窗口底色透明，避免黑底从内容下方透出
             try {
