@@ -152,6 +152,28 @@ public class MainHook extends XposedModule {
     }
 
 
+
+    private android.graphics.Bitmap captureMirror(View decor, int nav) {
+        try {
+            int w = decor.getWidth(), h = decor.getHeight();
+            if (w <= 0 || nav <= 0 || h <= nav * 2) return null;
+            int scale = 2;
+            android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(
+                    Math.max(1, w / scale), Math.max(1, nav / scale),
+                    android.graphics.Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(bmp);
+            canvas.scale(1f / scale, 1f / scale);
+            canvas.translate(0, -(h - nav * 2));
+            decor.draw(canvas);
+            android.graphics.Matrix flip = new android.graphics.Matrix();
+            flip.preScale(1, -1);
+            return android.graphics.Bitmap.createBitmap(
+                    bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), flip, true);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     private void allowDrawIntoBottomPadding(View v) {
         try {
             if (v instanceof android.view.ViewGroup) {
@@ -383,7 +405,17 @@ public class MainHook extends XposedModule {
                 strip.setLayoutParams(lp);
                 frame.addView(strip);
             }
-            strip.setBackgroundColor(translucent);
+            // 镜像内容：把色带上方等高区域翻转贴进色带，视觉上内容延伸到底部
+            android.graphics.Bitmap mirror = captureMirror(decor, nav);
+            if (mirror != null) {
+                android.graphics.drawable.BitmapDrawable bd =
+                        new android.graphics.drawable.BitmapDrawable(
+                                decor.getResources(), mirror);
+                bd.setAlpha(210);
+                strip.setBackground(bd);
+            } else {
+                strip.setBackgroundColor(translucent);
+            }
             strip.bringToFront();
         }
         double lum = (0.299 * Color.red(color) + 0.587 * Color.green(color)
