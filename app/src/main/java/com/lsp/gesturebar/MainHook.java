@@ -412,7 +412,20 @@ public class MainHook extends XposedModule {
                         new android.graphics.drawable.BitmapDrawable(
                                 decor.getResources(), mirror);
                 bd.setAlpha(210);
-                strip.setBackground(bd);
+                // 渐变罩：顶部接近取色、向下渐透，分界自然过渡不生硬
+                android.graphics.drawable.GradientDrawable fade =
+                        new android.graphics.drawable.GradientDrawable(
+                                android.graphics.drawable.GradientDrawable
+                                        .Orientation.TOP_BOTTOM,
+                                new int[]{
+                                        Color.argb(235, Color.red(color),
+                                                Color.green(color), Color.blue(color)),
+                                        Color.argb(90, Color.red(color),
+                                                Color.green(color), Color.blue(color)),
+                                        Color.argb(35, Color.red(color),
+                                                Color.green(color), Color.blue(color))});
+                strip.setBackground(new android.graphics.drawable.LayerDrawable(
+                        new android.graphics.drawable.Drawable[]{bd, fade}));
             } else {
                 strip.setBackgroundColor(translucent);
             }
