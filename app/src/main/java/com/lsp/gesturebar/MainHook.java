@@ -491,14 +491,16 @@ public class MainHook extends XposedModule {
                 // 只铺满底部，不动顶部，避免顶栏被内容顶走/消失
                 w.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
                 w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
-                java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
-                stack.push(decor);
-                while (!stack.isEmpty()) {
-                    View v = stack.pop();
-                    v.setFitsSystemWindows(false);
-                    if (v instanceof android.view.ViewGroup) {
-                        android.view.ViewGroup g = (android.view.ViewGroup) v;
-                        for (int i = 0; i < g.getChildCount(); i++) stack.push(g.getChildAt(i));
+                // 只关最外层两级，不动 App 内部布局，顶栏保持固定
+                decor.setFitsSystemWindows(false);
+                View contentRoot = decor.findViewById(android.R.id.content);
+                if (contentRoot != null) {
+                    contentRoot.setFitsSystemWindows(false);
+                    if (contentRoot instanceof android.view.ViewGroup) {
+                        android.view.ViewGroup g = (android.view.ViewGroup) contentRoot;
+                        for (int i = 0; i < g.getChildCount(); i++) {
+                            g.getChildAt(i).setFitsSystemWindows(false);
+                        }
                     }
                 }
             } catch (Throwable ignored) {}
