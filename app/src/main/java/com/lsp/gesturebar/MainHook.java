@@ -547,7 +547,8 @@ public class MainHook extends XposedModule {
                     "com.android.internal.policy.PhoneWindow", false, param.getClassLoader());
             hook(phoneWindow.getDeclaredMethod("setNavigationBarColor", int.class))
                     .intercept(chain -> {
-                        if (mode() != 3)
+                        // 完全透明方案：所有模式导航栏一律透明，App 自己改色也顶回去
+                        if (true)
                             return chain.proceed(new Object[]{Color.TRANSPARENT});
                         // 手动填色是锁定色：App 切页自己改导航栏颜色一律改回手动色，
                         // 从始至终只显示设置的颜色，不随页面变化

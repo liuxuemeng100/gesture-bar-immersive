@@ -677,7 +677,7 @@ public class SettingsActivity extends Activity {
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("小白条沉浸适配 v2.5.007", 22, TEXT, true);
+        TextView title = text("小白条沉浸适配 v2.5.008", 22, TEXT, true);
         title.setLayoutParams(new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         titleRow.addView(title);
