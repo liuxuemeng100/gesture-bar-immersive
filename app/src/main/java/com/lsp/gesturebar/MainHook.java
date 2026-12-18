@@ -468,6 +468,33 @@ public class MainHook extends XposedModule {
                         Color.TRANSPARENT));
                 decor.setBackgroundColor(Color.TRANSPARENT);
             } catch (Throwable ignored) {}
+            // 首页顶栏会随滚动收起：关掉 AppBar 的滚动收起行为，保持固定
+            try {
+                java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
+                stack.push(decor);
+                while (!stack.isEmpty()) {
+                    View v = stack.pop();
+                    if (v.getClass().getName().contains("AppBarLayout")
+                            && v instanceof android.view.ViewGroup) {
+                        android.view.ViewGroup g = (android.view.ViewGroup) v;
+                        for (int i = 0; i < g.getChildCount(); i++) {
+                            Object lp = g.getChildAt(i).getLayoutParams();
+                            try {
+                                lp.getClass().getMethod("setScrollFlags", int.class)
+                                        .invoke(lp, 0);
+                            } catch (Throwable ignored) {}
+                        }
+                        try {
+                            v.getClass().getMethod("setExpanded", boolean.class)
+                                    .invoke(v, true);
+                        } catch (Throwable ignored) {}
+                    }
+                    if (v instanceof android.view.ViewGroup) {
+                        android.view.ViewGroup g = (android.view.ViewGroup) v;
+                        for (int i = 0; i < g.getChildCount(); i++) stack.push(g.getChildAt(i));
+                    }
+                }
+            } catch (Throwable ignored) {}
             raiseBottomBar(decor, nav);
             return;
         }

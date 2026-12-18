@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.lsp.gesturebar"
-    android:versionCode="57"
-    android:versionName="2.5.017">
+    android:versionCode="58"
+    android:versionName="2.5.018">
 
     <application
         android:allowBackup="true"
