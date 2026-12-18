@@ -488,6 +488,15 @@ public class MainHook extends XposedModule {
                             v.getClass().getMethod("setExpanded", boolean.class)
                                     .invoke(v, true);
                         } catch (Throwable ignored) {}
+                        // 顶栏整体：清掉滚动行为并钉回原位（含搜索栏下方的标签栏）
+                        v.setTranslationY(0);
+                        try {
+                            Object lp = v.getLayoutParams();
+                            lp.getClass().getMethod("setBehavior",
+                                    Class.forName("androidx.coordinatorlayout.widget"
+                                            + ".CoordinatorLayout$Behavior"))
+                                    .invoke(lp, new Object[]{null});
+                        } catch (Throwable ignored) {}
                     }
                     if (v instanceof android.view.ViewGroup) {
                         android.view.ViewGroup g = (android.view.ViewGroup) v;
