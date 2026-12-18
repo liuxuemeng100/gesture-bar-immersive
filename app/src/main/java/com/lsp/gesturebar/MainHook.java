@@ -142,8 +142,10 @@ public class MainHook extends XposedModule {
                 if (!originalBottomPadding.containsKey(content)) {
                     originalBottomPadding.put(content, content.getPaddingBottom());
                 }
+                // 完全透明方案：内容不抬高，直接铺到屏幕最底下
                 content.setPadding(content.getPaddingLeft(), content.getPaddingTop(),
-                        content.getPaddingRight(), nav);
+                        content.getPaddingRight(),
+                        originalBottomPadding.get(content));
             }
             // 让可滚动内容画进底部 padding 区，半透明色带下能透出真实内容
             allowDrawIntoBottomPadding(decor);
@@ -386,7 +388,43 @@ public class MainHook extends XposedModule {
         } catch (Throwable ignored) {}
     }
 
+    private void raiseBottomBar(View decor, int nav) {
+        // 只把贴底的底栏整体上移，内容照常铺满底部滚动
+        try {
+            java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
+            stack.push(decor);
+            int[] loc = new int[2];
+            while (!stack.isEmpty()) {
+                View v = stack.pop();
+                if (v != decor && v.getWidth() >= decor.getWidth() * 0.9f
+                        && v.getHeight() >= 100 && v.getHeight() <= 280
+                        && v.getTranslationY() == 0) {
+                    v.getLocationOnScreen(loc);
+                    if (loc[1] + v.getHeight() >= decor.getHeight() - 12) {
+                        v.setTranslationY(-nav);
+                        continue;
+                    }
+                }
+                if (v instanceof android.view.ViewGroup) {
+                    android.view.ViewGroup g = (android.view.ViewGroup) v;
+                    for (int i = 0; i < g.getChildCount(); i++) stack.push(g.getChildAt(i));
+                }
+            }
+        } catch (Throwable ignored) {}
+    }
+
     private void paintNavStrip(Window w, View decor, int nav, int color) {
+        if (mode() == 3) {
+            // 填充区完全透明：去掉色带，导航栏透明，内容与小白条浑然一体
+            w.setNavigationBarColor(Color.TRANSPARENT);
+            if (decor instanceof android.widget.FrameLayout) {
+                View strip = ((android.widget.FrameLayout) decor)
+                        .findViewWithTag("gesturebar-strip");
+                if (strip != null) strip.setVisibility(View.GONE);
+            }
+            raiseBottomBar(decor, nav);
+            return;
+        }
         // 半透明填充：取色带透明度，内容隐约透出，不再是一块实色
         int translucent = Color.argb(170, Color.red(color),
                 Color.green(color), Color.blue(color));
