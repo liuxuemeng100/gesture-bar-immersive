@@ -388,6 +388,14 @@ public class MainHook extends XposedModule {
         } catch (Throwable ignored) {}
     }
 
+
+    // 渐隐底色用页面明暗决定纯白/纯黑，不用内容取色，避免色块分界
+    private int fadeBase(int color) {
+        double lum = (0.299 * Color.red(color) + 0.587 * Color.green(color)
+                + 0.114 * Color.blue(color)) / 255.0;
+        return lum > 0.5 ? 255 : 0;
+    }
+
     private void raiseBottomBar(View decor, int nav) {
         // 只把贴底的底栏整体上移，内容照常铺满底部滚动
         try {
@@ -444,10 +452,10 @@ public class MainHook extends XposedModule {
                                 android.graphics.drawable.GradientDrawable
                                         .Orientation.TOP_BOTTOM,
                                 new int[]{Color.TRANSPARENT,
-                                        Color.argb(140, Color.red(color),
-                                                Color.green(color), Color.blue(color)),
-                                        Color.argb(235, Color.red(color),
-                                                Color.green(color), Color.blue(color))});
+                                        Color.argb(140, fadeBase(color),
+                                                fadeBase(color), fadeBase(color)),
+                                        Color.argb(235, fadeBase(color),
+                                                fadeBase(color), fadeBase(color))});
                 strip.setBackground(fade);
                 strip.bringToFront();
             }
