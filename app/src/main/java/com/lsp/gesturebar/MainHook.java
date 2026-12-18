@@ -499,9 +499,9 @@ public class MainHook extends XposedModule {
                                 android.graphics.drawable.GradientDrawable
                                         .Orientation.TOP_BOTTOM,
                                 new int[]{Color.TRANSPARENT,
-                                        Color.argb(85, fadeBase(color),
+                                        Color.argb(170, fadeBase(color),
                                                 fadeBase(color), fadeBase(color)),
-                                        Color.argb(165, fadeBase(color),
+                                        Color.argb(255, fadeBase(color),
                                                 fadeBase(color), fadeBase(color))});
                 strip.setBackground(fade);
                 strip.bringToFront();
