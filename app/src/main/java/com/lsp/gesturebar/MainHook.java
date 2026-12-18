@@ -452,6 +452,22 @@ public class MainHook extends XposedModule {
                     content.requestApplyInsets();
                 }
             } catch (Throwable ignored) {}
+            // 酷安式完全透明：窗口铺满 + 全树关掉 fitsSystemWindows，
+            // 内容自己画到小白条底下，不再被系统留白截断
+            try {
+                w.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+                java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
+                stack.push(decor);
+                while (!stack.isEmpty()) {
+                    View v = stack.pop();
+                    v.setFitsSystemWindows(false);
+                    if (v instanceof android.view.ViewGroup) {
+                        android.view.ViewGroup g = (android.view.ViewGroup) v;
+                        for (int i = 0; i < g.getChildCount(); i++) stack.push(g.getChildAt(i));
+                    }
+                }
+            } catch (Throwable ignored) {}
             raiseBottomBar(decor, nav);
             return;
         }
