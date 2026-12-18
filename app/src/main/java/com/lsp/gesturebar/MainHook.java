@@ -90,6 +90,12 @@ public class MainHook extends XposedModule {
                         } catch (Throwable ignored) {}
                     }
                 });
+                // 视频页等晚布局页面：延时再应用一次，拿到真实导航栏高度
+                decor.postDelayed(new Runnable() {
+                    @Override public void run() {
+                        try { applyModeExtra(w); } catch (Throwable ignored) {}
+                    }
+                }, 800);
             }
         } catch (Throwable t) {
             log(Log.WARN, TAG, "apply failed", t);
