@@ -488,8 +488,9 @@ public class MainHook extends XposedModule {
             // 酷安式完全透明：窗口铺满 + 全树关掉 fitsSystemWindows，
             // 内容自己画到小白条底下，不再被系统留白截断
             try {
-                w.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+                // 只铺满底部，不动顶部，避免顶栏被内容顶走/消失
+                w.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+                w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
                 java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
                 stack.push(decor);
                 while (!stack.isEmpty()) {
