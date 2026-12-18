@@ -151,6 +151,11 @@ public class MainHook extends XposedModule {
             // 让可滚动内容画进底部 padding 区，半透明色带下能透出真实内容
             allowDrawIntoBottomPadding(decor, nav, false);
             startColorLoop(w, nav);
+        } else if (m == 1 && Build.VERSION.SDK_INT >= 30) {
+            WindowInsets insets = decor.getRootWindowInsets();
+            int nav = insets != null
+                    ? insets.getInsets(WindowInsets.Type.navigationBars()).bottom : 0;
+            startColorLoop(w, nav);
         }
     }
 
@@ -458,7 +463,7 @@ public class MainHook extends XposedModule {
     }
 
     private void paintNavStrip(Window w, View decor, int nav, int color) {
-        if (mode() == 3) {
+        if (mode() == 3 || mode() == 1) {
             // 填充区完全透明：去掉色带，导航栏透明，内容与小白条浑然一体
             w.setNavigationBarColor(Color.TRANSPARENT);
             // 关掉系统给透明导航栏加的黑色对比衬底
