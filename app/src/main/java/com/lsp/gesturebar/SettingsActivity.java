@@ -130,6 +130,41 @@ public class SettingsActivity extends Activity {
             });
             row.addView(manualBtn);
             adaptCard.addView(row);
+            // 单独模式：优先级高于全局模式
+            LinearLayout chips = new LinearLayout(this);
+            chips.setOrientation(LinearLayout.HORIZONTAL);
+            chips.setPadding(0, 0, 0, dp(10));
+            TextView chipsLabel = text("单独模式：", 13, SUB, false);
+            chipsLabel.setPadding(0, dp(6), dp(4), dp(6));
+            chips.addView(chipsLabel);
+            int perApp = getSharedPreferences("app_modes", MODE_PRIVATE)
+                    .getInt(pkg, 0);
+            String[] labels = {"跟随全局", "全面沉浸", "隐藏小白条", "抬高内容"};
+            for (int i = 0; i < labels.length; i++) {
+                final int value = i;
+                TextView chip = text(labels[i], 13,
+                        perApp == i ? 0xFFFFFFFF : TEXT, perApp == i);
+                chip.setPadding(dp(10), dp(6), dp(10), dp(6));
+                android.graphics.drawable.GradientDrawable bg =
+                        new android.graphics.drawable.GradientDrawable();
+                bg.setCornerRadius(dp(16));
+                bg.setColor(perApp == i ? BLUE : 0xFFEEEFF3);
+                chip.setBackground(bg);
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+                clp.rightMargin = dp(6);
+                chip.setLayoutParams(clp);
+                chip.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        getSharedPreferences("app_modes", MODE_PRIVATE).edit()
+                                .putInt(fpkg, value).apply();
+                        refreshStatus();
+                    }
+                });
+                chips.addView(chip);
+            }
+            adaptCard.addView(chips);
         }
     }
 
@@ -677,7 +712,7 @@ public class SettingsActivity extends Activity {
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("小白条沉浸适配 v2.5.023", 22, TEXT, true);
+        TextView title = text("小白条沉浸适配 v2.5.024", 22, TEXT, true);
         title.setLayoutParams(new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         titleRow.addView(title);

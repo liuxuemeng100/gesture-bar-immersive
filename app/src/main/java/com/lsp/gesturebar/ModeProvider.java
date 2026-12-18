@@ -14,6 +14,12 @@ public class ModeProvider extends ContentProvider {
     public Bundle call(String method, String arg, Bundle extras) {
         if ("getMode".equals(method) && getContext() != null) {
             int mode = getContext().getSharedPreferences("config", 0).getInt("mode", 1);
+            // 每 App 单独模式优先于全局（0=跟随全局）
+            if (arg != null) {
+                int perApp = getContext().getSharedPreferences("app_modes", 0)
+                        .getInt(arg, 0);
+                if (perApp >= 1 && perApp <= 3) mode = perApp;
+            }
             Bundle b = new Bundle();
             b.putInt("mode", mode >= 1 && mode <= 3 ? mode : 1);
             // 手动填色（按 App 存，0 = 无手动色，走动态取色）
