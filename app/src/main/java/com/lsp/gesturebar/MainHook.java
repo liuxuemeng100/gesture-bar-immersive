@@ -142,13 +142,10 @@ public class MainHook extends XposedModule {
                 if (!originalBottomPadding.containsKey(content)) {
                     originalBottomPadding.put(content, content.getPaddingBottom());
                 }
-                // 完全透明方案：内容铺到最底下；顶部补状态栏高度，
-                // 顶栏不被内容顶走、滚动时保持固定
-                int statusTop = insets != null
-                        ? insets.getInsets(WindowInsets.Type.statusBars()).top : 0;
-                content.setPadding(content.getPaddingLeft(), statusTop,
-                        content.getPaddingRight(),
-                        originalBottomPadding.get(content));
+                // 按 v2.4.024 已验证的布局：内容底部抬高导航栏高度、顶部不动，
+                // 顶栏滚动固定；底部改完全透明+渐隐，不再取色填充
+                content.setPadding(content.getPaddingLeft(), content.getPaddingTop(),
+                        content.getPaddingRight(), nav);
             }
             // 让可滚动内容画进底部 padding 区，半透明色带下能透出真实内容
             allowDrawIntoBottomPadding(decor);
