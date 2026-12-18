@@ -498,8 +498,8 @@ public class MainHook extends XposedModule {
                 strip.setFocusable(false);
                 // 通用方案：小白条区实色填页面明暗色，盖住窗口黑底，
                 // 不罩上方内容，任何 App/页面都适用
-                strip.setBackgroundColor(Color.rgb(fadeBase(color),
-                        fadeBase(color), fadeBase(color)));
+                strip.setBackgroundColor(Color.rgb(Color.red(color),
+                        Color.green(color), Color.blue(color)));
                 strip.bringToFront();
             }
             // 顶栏完全不动：不改 AppBar 的 scrollFlags/behavior，恢复 v2.4.024 时 App 自己的固定行为
