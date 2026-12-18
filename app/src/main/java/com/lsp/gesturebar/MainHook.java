@@ -490,22 +490,16 @@ public class MainHook extends XposedModule {
                 android.widget.FrameLayout.LayoutParams lp =
                         new android.widget.FrameLayout.LayoutParams(
                                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                                nav * 3 / 2);
+                                nav); // 只填小白条区，不罩内容
                 lp.gravity = android.view.Gravity.BOTTOM;
                 strip.setLayoutParams(lp);
-                strip.setVisibility(View.GONE); // 去掉渐隐，只留完全透明
+                strip.setVisibility(View.VISIBLE);
                 strip.setClickable(false);
                 strip.setFocusable(false);
-                android.graphics.drawable.GradientDrawable fade =
-                        new android.graphics.drawable.GradientDrawable(
-                                android.graphics.drawable.GradientDrawable
-                                        .Orientation.TOP_BOTTOM,
-                                new int[]{Color.TRANSPARENT,
-                                        Color.argb(170, fadeBase(color),
-                                                fadeBase(color), fadeBase(color)),
-                                        Color.argb(255, fadeBase(color),
-                                                fadeBase(color), fadeBase(color))});
-                strip.setBackground(fade);
+                // 通用方案：小白条区实色填页面明暗色，盖住窗口黑底，
+                // 不罩上方内容，任何 App/页面都适用
+                strip.setBackgroundColor(Color.rgb(fadeBase(color),
+                        fadeBase(color), fadeBase(color)));
                 strip.bringToFront();
             }
             // 顶栏完全不动：不改 AppBar 的 scrollFlags/behavior，恢复 v2.4.024 时 App 自己的固定行为
