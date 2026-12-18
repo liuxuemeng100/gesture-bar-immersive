@@ -489,8 +489,8 @@ public class MainHook extends XposedModule {
             // 内容自己画到小白条底下，不再被系统留白截断
             try {
                 // 只铺满底部，不动顶部，避免顶栏被内容顶走/消失
-                w.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
-                w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+                w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
                 // 只关最外层两级，不动 App 内部布局，顶栏保持固定
                 decor.setFitsSystemWindows(false);
                 View contentRoot = decor.findViewById(android.R.id.content);
