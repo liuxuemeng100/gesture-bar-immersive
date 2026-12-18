@@ -100,16 +100,18 @@ public class SettingsActivity extends Activity {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(0, dp(10), 0, dp(10));
             boolean ok = reports.contains(pkg);
+            final String fpkg = pkg;
+            int manual = getSharedPreferences("manual_colors", MODE_PRIVATE)
+                    .getInt(pkg, 0);
             TextView name = text(appLabel(pkg), 16, TEXT, true);
             row.addView(name);
-            TextView state = text(ok ? "（已生效）" : "（无法生效）", 14,
+            TextView state = text(ok
+                    ? (manual != 0 ? "（手动取色已生效）" : "（自动取色已生效）")
+                    : "（无法生效）", 14,
                     ok ? 0xFF22AA5A : 0xFFE6463C, true);
             state.setLayoutParams(new LinearLayout.LayoutParams(
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             row.addView(state);
-            final String fpkg = pkg;
-            int manual = getSharedPreferences("manual_colors", MODE_PRIVATE)
-                    .getInt(pkg, 0);
             View swatch = new View(this);
             LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(20), dp(20));
             slp.leftMargin = dp(14);
@@ -121,7 +123,7 @@ public class SettingsActivity extends Activity {
             sd.setStroke(dp(1), 0xFFC8C8CD);
             swatch.setBackground(sd);
             row.addView(swatch);
-            TextView manualBtn = text(manual != 0 ? "手动填色（已生效）" : "手动填色", 14, BLUE, true);
+            TextView manualBtn = text("手动填色", 14, BLUE, true);
             manualBtn.setPadding(dp(6), dp(6), 0, dp(6));
             manualBtn.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { showColorPicker(fpkg); }
@@ -675,7 +677,7 @@ public class SettingsActivity extends Activity {
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("小白条沉浸适配 v2.4.023", 22, TEXT, true);
+        TextView title = text("小白条沉浸适配 v2.4.024", 22, TEXT, true);
         title.setLayoutParams(new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         titleRow.addView(title);
