@@ -426,6 +426,32 @@ public class MainHook extends XposedModule {
                         .findViewWithTag("gesturebar-strip");
                 if (strip != null) strip.setVisibility(View.GONE);
             }
+            // 窗口底色透明，避免黑底从内容下方透出
+            try {
+                w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(
+                        Color.TRANSPARENT));
+                decor.setBackgroundColor(Color.TRANSPARENT);
+            } catch (Throwable ignored) {}
+            // 吃掉底部 insets：App 自己给根布局加的底部留白是黑/白底的来源
+            try {
+                View content = decor.findViewById(android.R.id.content);
+                if (content != null && content.getTag(0x7f0a0001) == null) {
+                    content.setTag(0x7f0a0001, Boolean.TRUE);
+                    content.setOnApplyWindowInsetsListener((v, insets) -> {
+                        if (Build.VERSION.SDK_INT >= 30) {
+                            android.graphics.Insets sys = insets.getInsets(
+                                    WindowInsets.Type.systemBars());
+                            return new WindowInsets.Builder(insets)
+                                    .setInsets(WindowInsets.Type.systemBars(),
+                                            android.graphics.Insets.of(
+                                                    sys.left, sys.top, sys.right, 0))
+                                    .build();
+                        }
+                        return insets;
+                    });
+                    content.requestApplyInsets();
+                }
+            } catch (Throwable ignored) {}
             raiseBottomBar(decor, nav);
             return;
         }
