@@ -465,45 +465,6 @@ public class MainHook extends XposedModule {
                         Color.TRANSPARENT));
                 decor.setBackgroundColor(Color.TRANSPARENT);
             } catch (Throwable ignored) {}
-            // 吃掉底部 insets：App 自己给根布局加的底部留白是黑/白底的来源
-            try {
-                View content = decor.findViewById(android.R.id.content);
-                if (content != null && content.getTag(0x7f0a0001) == null) {
-                    content.setTag(0x7f0a0001, Boolean.TRUE);
-                    content.setOnApplyWindowInsetsListener((v, insets) -> {
-                        if (Build.VERSION.SDK_INT >= 30) {
-                            android.graphics.Insets sys = insets.getInsets(
-                                    WindowInsets.Type.systemBars());
-                            return new WindowInsets.Builder(insets)
-                                    .setInsets(WindowInsets.Type.systemBars(),
-                                            android.graphics.Insets.of(
-                                                    sys.left, sys.top, sys.right, 0))
-                                    .build();
-                        }
-                        return insets;
-                    });
-                    content.requestApplyInsets();
-                }
-            } catch (Throwable ignored) {}
-            // 酷安式完全透明：窗口铺满 + 全树关掉 fitsSystemWindows，
-            // 内容自己画到小白条底下，不再被系统留白截断
-            try {
-                // 只铺满底部，不动顶部，避免顶栏被内容顶走/消失
-                w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
-                // 只关最外层两级，不动 App 内部布局，顶栏保持固定
-                decor.setFitsSystemWindows(false);
-                View contentRoot = decor.findViewById(android.R.id.content);
-                if (contentRoot != null) {
-                    contentRoot.setFitsSystemWindows(false);
-                    if (contentRoot instanceof android.view.ViewGroup) {
-                        android.view.ViewGroup g = (android.view.ViewGroup) contentRoot;
-                        for (int i = 0; i < g.getChildCount(); i++) {
-                            g.getChildAt(i).setFitsSystemWindows(false);
-                        }
-                    }
-                }
-            } catch (Throwable ignored) {}
             raiseBottomBar(decor, nav);
             return;
         }
