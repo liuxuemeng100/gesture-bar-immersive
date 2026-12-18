@@ -157,9 +157,9 @@ public class MainHook extends XposedModule {
         try {
             int w = decor.getWidth(), h = decor.getHeight();
             if (w <= 0 || nav <= 0 || h <= nav * 2) return null;
-            int scale = 2;
+            int scale = 16; // 大幅缩小再拉伸 = 毛玻璃模糊，不再有翻转文字
             android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(
-                    Math.max(1, w / scale), Math.max(1, nav / scale),
+                    Math.max(1, w / scale), Math.max(2, nav / scale),
                     android.graphics.Bitmap.Config.ARGB_8888);
             android.graphics.Canvas canvas = new android.graphics.Canvas(bmp);
             canvas.scale(1f / scale, 1f / scale);
