@@ -459,12 +459,6 @@ public class MainHook extends XposedModule {
                 strip.setBackground(fade);
                 strip.bringToFront();
             }
-            // 窗口底色透明，避免黑底从内容下方透出
-            try {
-                w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(
-                        Color.TRANSPARENT));
-                decor.setBackgroundColor(Color.TRANSPARENT);
-            } catch (Throwable ignored) {}
             // 首页顶栏会随滚动收起：关掉 AppBar 的滚动收起行为，保持固定
             try {
                 java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
