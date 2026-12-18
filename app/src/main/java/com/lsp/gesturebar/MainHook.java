@@ -105,6 +105,7 @@ public class MainHook extends XposedModule {
         stopColorLoop(w);
         View decor = w.getDecorView();
         if (decor == null) return;
+        clearClipBounds(decor);
         if (decor instanceof android.widget.FrameLayout) {
             View strip = ((android.widget.FrameLayout) decor)
                     .findViewWithTag("gesturebar-strip");
@@ -148,7 +149,7 @@ public class MainHook extends XposedModule {
                         content.getPaddingRight(), nav);
             }
             // 让可滚动内容画进底部 padding 区，半透明色带下能透出真实内容
-            allowDrawIntoBottomPadding(decor);
+            allowDrawIntoBottomPadding(decor, nav, false);
             startColorLoop(w, nav);
         }
     }
@@ -177,13 +178,48 @@ public class MainHook extends XposedModule {
     }
 
     private void allowDrawIntoBottomPadding(View v) {
+        allowDrawIntoBottomPadding(v, 0, false);
+    }
+
+    private void allowDrawIntoBottomPadding(View v, int nav, boolean inTopBar) {
         try {
-            if (v instanceof android.view.ViewGroup) {
-                android.view.ViewGroup g = (android.view.ViewGroup) v;
+            if (!(v instanceof android.view.ViewGroup)) return;
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            String name = v.getClass().getName();
+            boolean topBar = inTopBar || name.contains("AppBarLayout")
+                    || name.contains("Toolbar") || name.contains("TabLayout");
+            boolean scrollable = name.contains("RecyclerView")
+                    || name.contains("ScrollView") || name.contains("ListView")
+                    || name.contains("GridView") || name.contains("WebView");
+            if (topBar) {
+                // 顶栏区域保持裁剪，内容不许画进来
+                g.setClipChildren(true);
+                g.setClipToPadding(true);
+            } else {
                 g.setClipChildren(false);
                 g.setClipToPadding(false);
+                if (scrollable && g.getWidth() > 0 && g.getHeight() > 0) {
+                    // 关键：可滚动容器只向下放行（画进小白条区），
+                    // 顶部裁剪锁死在自身上边缘，滚动图片盖不住标签栏
+                    int extra = nav + (int) (72 * g.getResources()
+                            .getDisplayMetrics().density);
+                    g.setClipBounds(new android.graphics.Rect(
+                            0, 0, g.getWidth(), g.getHeight() + extra));
+                }
+            }
+            for (int i = 0; i < g.getChildCount(); i++) {
+                allowDrawIntoBottomPadding(g.getChildAt(i), nav, topBar);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private void clearClipBounds(View v) {
+        try {
+            v.setClipBounds(null);
+            if (v instanceof android.view.ViewGroup) {
+                android.view.ViewGroup g = (android.view.ViewGroup) v;
                 for (int i = 0; i < g.getChildCount(); i++) {
-                    allowDrawIntoBottomPadding(g.getChildAt(i));
+                    clearClipBounds(g.getChildAt(i));
                 }
             }
         } catch (Throwable ignored) {}
@@ -321,7 +357,7 @@ public class MainHook extends XposedModule {
                     View d = w.getDecorView();
                     if (d != null && d.getWidth() > 0) {
                         refreshMode(d.getContext());
-                        allowDrawIntoBottomPadding(d);
+                        allowDrawIntoBottomPadding(d, nav, false);
                         // 手动填色优先于动态取色
                         int color = manualColor != 0 ? manualColor
                                 : sampleBottomBarColor(d, nav);
@@ -452,49 +488,14 @@ public class MainHook extends XposedModule {
                                 android.graphics.drawable.GradientDrawable
                                         .Orientation.TOP_BOTTOM,
                                 new int[]{Color.TRANSPARENT,
-                                        Color.argb(140, fadeBase(color),
+                                        Color.argb(85, fadeBase(color),
                                                 fadeBase(color), fadeBase(color)),
-                                        Color.argb(235, fadeBase(color),
+                                        Color.argb(165, fadeBase(color),
                                                 fadeBase(color), fadeBase(color))});
                 strip.setBackground(fade);
                 strip.bringToFront();
             }
-            // 首页顶栏会随滚动收起：关掉 AppBar 的滚动收起行为，保持固定
-            try {
-                java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
-                stack.push(decor);
-                while (!stack.isEmpty()) {
-                    View v = stack.pop();
-                    if (v.getClass().getName().contains("AppBarLayout")
-                            && v instanceof android.view.ViewGroup) {
-                        android.view.ViewGroup g = (android.view.ViewGroup) v;
-                        for (int i = 0; i < g.getChildCount(); i++) {
-                            Object lp = g.getChildAt(i).getLayoutParams();
-                            try {
-                                lp.getClass().getMethod("setScrollFlags", int.class)
-                                        .invoke(lp, 0);
-                            } catch (Throwable ignored) {}
-                        }
-                        try {
-                            v.getClass().getMethod("setExpanded", boolean.class)
-                                    .invoke(v, true);
-                        } catch (Throwable ignored) {}
-                        // 顶栏整体：清掉滚动行为并钉回原位（含搜索栏下方的标签栏）
-                        v.setTranslationY(0);
-                        try {
-                            Object lp = v.getLayoutParams();
-                            lp.getClass().getMethod("setBehavior",
-                                    Class.forName("androidx.coordinatorlayout.widget"
-                                            + ".CoordinatorLayout$Behavior"))
-                                    .invoke(lp, new Object[]{null});
-                        } catch (Throwable ignored) {}
-                    }
-                    if (v instanceof android.view.ViewGroup) {
-                        android.view.ViewGroup g = (android.view.ViewGroup) v;
-                        for (int i = 0; i < g.getChildCount(); i++) stack.push(g.getChildAt(i));
-                    }
-                }
-            } catch (Throwable ignored) {}
+            // 顶栏完全不动：不改 AppBar 的 scrollFlags/behavior，恢复 v2.4.024 时 App 自己的固定行为
             raiseBottomBar(decor, nav);
             return;
         }
