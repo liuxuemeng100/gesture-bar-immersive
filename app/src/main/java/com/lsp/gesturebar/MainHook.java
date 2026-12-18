@@ -363,12 +363,14 @@ public class MainHook extends XposedModule {
         final long[] lastSampleAt = {0};
         final Runnable sample = new Runnable() {
             @Override public void run() {
-                if (mode() != 3) return;
+                // 全面沉浸(1)和抬高内容(3)都要画底部渐隐；
+                // 之前这里只放行 3，模式 1 的渐隐代码永远执行不到
+                if (mode() != 1 && mode() != 3) return;
                 try {
                     View d = w.getDecorView();
                     if (d != null && d.getWidth() > 0) {
                         refreshMode(d.getContext());
-                        allowDrawIntoBottomPadding(d, nav, false);
+                        if (mode() == 3) allowDrawIntoBottomPadding(d, nav, false);
                         // 手动填色优先于动态取色
                         int color = manualColor != 0 ? manualColor
                                 : sampleBottomBarColor(d, nav);
@@ -491,7 +493,7 @@ public class MainHook extends XposedModule {
                                 nav * 3 / 2);
                 lp.gravity = android.view.Gravity.BOTTOM;
                 strip.setLayoutParams(lp);
-                strip.setVisibility(View.VISIBLE);
+                strip.setVisibility(View.GONE); // 去掉渐隐，只留完全透明
                 strip.setClickable(false);
                 strip.setFocusable(false);
                 android.graphics.drawable.GradientDrawable fade =
@@ -507,7 +509,8 @@ public class MainHook extends XposedModule {
                 strip.bringToFront();
             }
             // 顶栏完全不动：不改 AppBar 的 scrollFlags/behavior，恢复 v2.4.024 时 App 自己的固定行为
-            raiseBottomBar(decor, nav);
+            // 只有抬高内容模式才上移底栏；全面沉浸底栏保持贴底，只加渐隐
+            if (mode() == 3) raiseBottomBar(decor, nav);
             return;
         }
         // 半透明填充：取色带透明度，内容隐约透出，不再是一块实色
