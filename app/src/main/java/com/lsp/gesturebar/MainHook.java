@@ -145,8 +145,28 @@ public class MainHook extends XposedModule {
                 content.setPadding(content.getPaddingLeft(), content.getPaddingTop(),
                         content.getPaddingRight(), nav);
             }
+            // 让可滚动内容画进底部 padding 区，半透明色带下能透出真实内容
+            allowDrawIntoBottomPadding(decor);
             startColorLoop(w, nav);
         }
+    }
+
+
+    private void allowDrawIntoBottomPadding(View v) {
+        try {
+            if (v instanceof android.view.ViewGroup) {
+                android.view.ViewGroup g = (android.view.ViewGroup) v;
+                g.setClipChildren(false);
+                String cn = v.getClass().getName();
+                if (cn.contains("RecyclerView") || cn.contains("ScrollView")
+                        || cn.contains("ListView") || cn.contains("WebView")) {
+                    g.setClipToPadding(false);
+                }
+                for (int i = 0; i < g.getChildCount(); i++) {
+                    allowDrawIntoBottomPadding(g.getChildAt(i));
+                }
+            }
+        } catch (Throwable ignored) {}
     }
 
     private volatile long lastReport = 0;
